@@ -1,0 +1,14 @@
+idf_component_register(
+    SRCS 
+        "wifiSta.cpp"
+        "wifiScan.cpp"
+        "wifiStorage.cpp"
+    INCLUDE_DIRS 
+        "include"
+    REQUIRES 
+        "esp_wifi" 
+        "esp_timer"
+        "esp_event"
+        "nvs_storage"
+        "json"
+)

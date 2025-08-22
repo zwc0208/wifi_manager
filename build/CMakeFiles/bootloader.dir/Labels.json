@@ -1,0 +1,43 @@
+{
+	"sources" : 
+	[
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/CMakeFiles/bootloader"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/CMakeFiles/bootloader.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/CMakeFiles/bootloader-complete.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/bootloader-prefix/src/bootloader-stamp/bootloader-build.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/bootloader-prefix/src/bootloader-stamp/bootloader-configure.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/bootloader-prefix/src/bootloader-stamp/bootloader-download.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/bootloader-prefix/src/bootloader-stamp/bootloader-install.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/bootloader-prefix/src/bootloader-stamp/bootloader-mkdir.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/bootloader-prefix/src/bootloader-stamp/bootloader-patch.rule"
+		},
+		{
+			"file" : "/home/zwc/myfiles/esp_components/wifi_manager/wifi_manager/build/bootloader-prefix/src/bootloader-stamp/bootloader-update.rule"
+		}
+	],
+	"target" : 
+	{
+		"labels" : 
+		[
+			"bootloader"
+		],
+		"name" : "bootloader"
+	}
+}
