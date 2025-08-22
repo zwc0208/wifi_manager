@@ -4,6 +4,7 @@
 #include <string>
 #include <nvs_flash.h>
 #include <vector>
+#include <type_traits>
 #include <esp_log.h>
 #include <esp_err.h>
 
@@ -33,12 +34,12 @@ public:
         );
 
         if (!nvsIsHandleValid()) {
-            ESP_LOGW(TAG, "nvs_set_intgeter: nvs handle is not valid");
+            ESP_LOGW(TAG, "nvsSetInteger: nvs handle is not valid");
             return ESP_ERR_NVS_INVALID_HANDLE;
         }
 
         if (!nvsIsReadWrite()) {
-            ESP_LOGW(TAG, "nvs_set_intgeter: nvs is not read write");
+            ESP_LOGW(TAG, "nvsSetInteger: nvs is not read write");
             return ESP_ERR_NVS_READ_ONLY;
         }
 
@@ -67,7 +68,7 @@ public:
             return ret;
         }
 
-        return ret;
+        return ESP_OK;
     }
 
     /**

@@ -1,85 +1,45 @@
 #include "dnsServer.h"
-#include <lwip/sockets.h>
-#include <lwip/netdb.h>
 #include <esp_log.h>
+
 
 const char *dnsServer::TAG = "dnsServer";
 
 
 dnsServer::dnsServer() 
-    : m_socket_fd_(-1)
-    , m_task_handle_(nullptr)
-    , m_is_initialized_(false)
+    : m_is_initialized_(false)
 {
-  
-    m_config_.port = 53;
-    m_config_.gateway_ip.addr = ESP_IP4TOADDR(192, 168, 4, 1);
-    m_config_.ttl = 300;
+
 }
 
 dnsServer::~dnsServer()
 {
-    stop();
+
 }
 
-esp_err_t dnsServer::init(const dns_server_config_t &config)
+bool dnsServer::start(dns_server_config_t config)
 {
     if (m_is_initialized_) {
-        ESP_LOGE(TAG, "dns server already initialized");
-        return ESP_ERR_INVALID_STATE;
+        ESP_LOGE(TAG, "dns server already started");
+        return false;
     }
 
-    m_config_ = config;
-    
-    if (m_config_.port == 0) {
-        m_config_.port = 53;
-    }
-    if (m_config_.ttl == 0) {
-        m_config_.ttl = 300;
-    }
-    
-    m_is_initialized_ = true;
-    
-    ESP_LOGI(TAG, "dns server initialized, port: %d, ttl: %lu", m_config_.port, m_config_.ttl);
-    
-    return ESP_OK;
-}
+    m_dns_config_ = config;
 
-esp_err_t dnsServer::start()
-{
-    if (!m_is_initialized_) {
-        ESP_LOGE(TAG, "dns server not initialized");
-        return ESP_ERR_INVALID_STATE;
-    }
-    
     m_socket_fd_ = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (m_socket_fd_ < 0) {
         ESP_LOGE(TAG, "create socket failed");
-        return ESP_FAIL;
-    }
-    
+        return false;
+    }    
+
     /* 
      * 设置套接字选项
-     * 设置 SO_REUSEADDR 选项以允许端口重用
-     * 这允许新套接字立即绑定到相同的端口
+     * 设置 SO_REUSEADDR 选项以允许地址重用
+     * 这允许新套接字立即绑定到相同的地址
      * 即使之前的套接字仍处于 TIME_WAIT 状态
     */
     int reuse = 1;
     if (setsockopt(m_socket_fd_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0) {
         ESP_LOGW(TAG, "set SO_REUSEADDR failed");
-    }
-    
-    struct sockaddr_in server_addr;
-    memset(&server_addr, 0, sizeof(server_addr));
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
-    server_addr.sin_port = htons(m_config_.port);
-    
-    if (bind(m_socket_fd_, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
-        ESP_LOGE(TAG, "bind port %d failed", m_config_.port);
-        close(m_socket_fd_);
-        m_socket_fd_ = -1;
-        return ESP_FAIL;
     }
     
     /* 
@@ -92,30 +52,42 @@ esp_err_t dnsServer::start()
         ESP_LOGW(TAG, "set SO_REUSEPORT failed");
     }
 
-    xTaskCreate([](void* arg) {
-        dnsServer* dns = static_cast<dnsServer*>(arg);
-        dns->run();
-        }, "dns_server", 4096, this, 5, &m_task_handle_);
-
-    return ESP_OK;
-}
-
-esp_err_t dnsServer::stop()
-{
-    if (eTaskGetState(m_task_handle_) != eDeleted) {
-        vTaskDelete(m_task_handle_);
+    struct sockaddr_in server_addr;
+    memset(&server_addr, 0, sizeof(server_addr));
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    server_addr.sin_port = htons(m_dns_config_.port);
+    
+    if (bind(m_socket_fd_, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
+        ESP_LOGE(TAG, "bind port %d failed", m_dns_config_.port);
+        close(m_socket_fd_);
+        m_socket_fd_ = -1;
+        return false;
     }
     
-    m_task_handle_ = nullptr;
+    m_is_initialized_ = true;
+
+    xTaskCreate([](void* arg) {
+        auto* this_ = static_cast<dnsServer*>(arg);
+        this_->run();
+        }, "dns_server", 4096, this, 5, &m_task_handle_);
+
+    return true;
+}
+
+void dnsServer::stop()
+{
+    if (m_task_handle_ != nullptr) {
+        vTaskDelete(m_task_handle_);
+        m_task_handle_ = nullptr;
+    }
 
     if (m_socket_fd_ >= 0) {
         close(m_socket_fd_);
         m_socket_fd_ = -1;
     }
 
-    ESP_LOGI(TAG, "stop dns server...");
-
-    return ESP_OK;
+    m_is_initialized_ = false;
 }
 
 void dnsServer::run()
@@ -148,7 +120,7 @@ void dnsServer::run()
                 ESP_LOGE(TAG, "send dns response failed, errno=%d", errno);
             } else {
                 ESP_LOGD(TAG, "send dns response success, pointing to IP: " IPSTR, 
-                        IP2STR(&m_config_.gateway_ip));
+                        IP2STR(&m_dns_config_.gateway_ip));
             }
         }
     }
@@ -182,7 +154,7 @@ int dnsServer::processDnsQuery(char *buffer, int len, const struct sockaddr_in &
     buffer[len++] = 0x01;  // 类: IN
     
     // TTL (4字节)
-    uint32_t ttl = htonl(m_config_.ttl);
+    uint32_t ttl = htonl(m_dns_config_.ttl);
     memcpy(&buffer[len], &ttl, 4);
     len += 4;
     
@@ -190,25 +162,9 @@ int dnsServer::processDnsQuery(char *buffer, int len, const struct sockaddr_in &
     buffer[len++] = 0x04;  // 数据长度: 4
     
     // 响应IP地址(4字节): 将所有域名解析到网关IP
-    memcpy(&buffer[len], &m_config_.gateway_ip.addr, 4);
+    memcpy(&buffer[len], &m_dns_config_.gateway_ip, 4);
     len += 4;
     
     return len;
 }
 
-const dns_server_config_t& dnsServer::getConfig() const
-{
-    return m_config_;
-}
-
-void dnsServer::setGatewayIp(const esp_ip4_addr_t& gateway_ip)
-{
-    m_config_.gateway_ip = gateway_ip;
-    ESP_LOGI(TAG, " set gateway ip to: " IPSTR, IP2STR(&m_config_.gateway_ip));
-}
-
-void dnsServer::setTtl(uint32_t ttl)
-{
-    m_config_.ttl = ttl;
-    ESP_LOGI(TAG, "update ttl to: %lu sec", m_config_.ttl);
-}
